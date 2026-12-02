@@ -43,8 +43,11 @@ export interface VerificationDocument {
   };
 }
 
+export type UserRole = 'patient' | 'doctor' | 'admin';
+
 export interface Doctor {
   id: string;
+  userId?: string;
   nameAr: string;
   nameEn: string;
   email: string;
@@ -73,11 +76,13 @@ export interface Doctor {
   aboutEn: string;
   supportedConditionsAr: string[];
   supportedConditionsEn: string[];
+  isAdminApproved?: boolean;
   createdAt: string;
 }
 
 export interface Patient {
   id: string;
+  userId?: string;
   name: string;
   email: string;
   phone: string;

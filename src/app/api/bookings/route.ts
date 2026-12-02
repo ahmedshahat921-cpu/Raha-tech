@@ -7,12 +7,13 @@ export async function GET(request: NextRequest) {
     const doctorId = searchParams.get('doctorId');
     const patientId = searchParams.get('patientId');
 
-    let bookings = db.getBookings();
-
+    let bookings;
     if (doctorId) {
-      bookings = bookings.filter((b) => b.doctorId === doctorId);
+      bookings = await db.getBookingsByDoctorId(doctorId);
     } else if (patientId) {
-      bookings = bookings.filter((b) => b.patientId === patientId);
+      bookings = await db.getBookingsByPatientId(patientId);
+    } else {
+      bookings = await db.getBookings();
     }
 
     return NextResponse.json({ success: true, count: bookings.length, bookings });
@@ -24,7 +25,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const createdBooking = db.createBooking(body);
+    const createdBooking = await db.createBooking(body);
     return NextResponse.json({ success: true, booking: createdBooking }, { status: 201 });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

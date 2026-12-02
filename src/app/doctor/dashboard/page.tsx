@@ -28,19 +28,26 @@ import confetti from 'canvas-confetti';
 
 export default function DoctorDashboard() {
   const { t, language, direction } = useLanguage();
-  const { user } = useAuth();
+  const { user, role, loading: authLoading } = useAuth();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchDoctorBookings();
-  }, [user]);
+    if (authLoading) return;
+    const doctorId = user?.doctorData?.id;
+    if (!user || role !== 'doctor' || !doctorId) {
+      setBookings([]);
+      setLoading(false);
+      return;
+    }
+    fetchDoctorBookings(doctorId);
+  }, [user, role, authLoading]);
 
-  const fetchDoctorBookings = async () => {
+  const fetchDoctorBookings = async (doctorId: string) => {
     setLoading(true);
     try {
-      const res = await fetch('/api/bookings');
+      const res = await fetch(`/api/bookings?doctorId=${doctorId}`);
       const data = await res.json();
       if (data.success) {
         setBookings(data.bookings);
@@ -93,6 +100,30 @@ export default function DoctorDashboard() {
   const pendingCount = bookings.filter((b) => b.status === 'pending').length;
   const approvedCount = bookings.filter((b) => b.status === 'approved').length;
 
+  if (!authLoading && (!user || role !== 'doctor')) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-16 px-4 flex items-center justify-center">
+        <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200 dark:border-slate-800 text-center space-y-4">
+          <Stethoscope className="w-12 h-12 text-raha-gold-500 mx-auto" />
+          <h1 className="text-xl font-black text-slate-900 dark:text-white">
+            {language === 'ar' ? 'تسجيل دخول الطبيب مطلوب' : 'Doctor Sign In Required'}
+          </h1>
+          <p className="text-xs text-slate-500">
+            {language === 'ar'
+              ? 'يرجى تسجيل الدخول بحساب أخصائي علاج طبيعي لعرض الحجوزات وإدارة المرضى.'
+              : 'Please sign in with a doctor account to manage patient bookings.'}
+          </p>
+          <Link
+            href="/login"
+            className="inline-flex items-center justify-center px-6 py-3 rounded-xl font-bold bg-raha-gold-500 text-slate-950 text-xs"
+          >
+            {t('login')}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-10 transition-colors">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
@@ -107,7 +138,7 @@ export default function DoctorDashboard() {
                 {language === 'ar' ? 'لوحة تحكم الطبيب المعالج' : 'Treating Doctor Dashboard'}
               </span>
               <h1 className="text-2xl font-black text-slate-900 dark:text-white">
-                {user?.name || (language === 'ar' ? 'د. كريم عبد الرحمن الهواري' : 'Dr. Karim El-Hawary')}
+                {user?.name || ''}
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {language === 'ar'

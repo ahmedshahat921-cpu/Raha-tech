@@ -8,336 +8,542 @@ import {
   PostSessionFeedback,
   VerificationDocument,
 } from './types';
-import { INITIAL_DOCTORS } from '@/data/mockDoctors';
+import { supabaseAdmin } from './supabase/admin';
 
-// Persistent in-memory global cache across server requests
-interface GlobalDatabase {
-  doctors: Doctor[];
-  patients: Patient[];
-  bookings: Booking[];
-  exercises: ExercisePrescription[];
-  romPoints: Record<string, RomProgressPoint[]>;
-  reports: MedicalReportRecord[];
-  feedbacks: PostSessionFeedback[];
+function mapDoctorRow(row: any): Doctor {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    nameAr: row.name_ar,
+    nameEn: row.name_en,
+    email: row.email,
+    phone: row.phone,
+    whatsapp: row.whatsapp,
+    age: row.age,
+    gender: row.gender,
+    governorate: row.governorate,
+    clinicAddress: row.clinic_address || {
+      address: '',
+      area: '',
+      street: '',
+      details: '',
+    },
+    onlineAvailable: row.online_available ?? true,
+    classification: row.classification,
+    primarySpecialty: row.primary_specialty,
+    additionalSpecialties: row.additional_specialties || [],
+    profilePhoto:
+      row.profile_photo ||
+      'https://images.unsplash.com/photo-1622253692010-333f2da6031d?w=400&auto=format&fit=crop&q=80',
+    verification: row.verification || {},
+    pricing: row.pricing || { inClinic: 0, online: 0, session: 0, followUp: 0 },
+    rating: Number(row.rating ?? 5.0),
+    reviewsCount: Number(row.reviews_count ?? 0),
+    yearsOfExperience: Number(row.years_of_experience ?? 1),
+    aboutAr: row.about_ar || '',
+    aboutEn: row.about_en || '',
+    supportedConditionsAr: row.supported_conditions_ar || [],
+    supportedConditionsEn: row.supported_conditions_en || [],
+    isAdminApproved: row.is_admin_approved ?? true,
+    createdAt: row.created_at,
+  };
 }
 
-declare global {
-  // eslint-disable-next-line no-var
-  var __raha_db: GlobalDatabase | undefined;
+function mapPatientRow(row: any): Patient {
+  return {
+    id: row.id,
+    userId: row.user_id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    age: row.age,
+    gender: row.gender,
+    governorate: row.governorate,
+    medicalConditions: row.medical_conditions || [],
+    createdAt: row.created_at,
+  };
 }
 
-function getDatabase(): GlobalDatabase {
-  if (!global.__raha_db) {
-    const initialPatient: Patient = {
-      id: 'patient-demo-1',
-      name: 'محمود أحمد عثمان',
-      email: 'patient@raha-tech.com',
-      phone: '+201005544332',
-      age: 38,
-      gender: 'male',
-      governorate: 'aswan',
-      medicalConditions: ['آلام أسفل الظهر', 'انزلاق غضروفي قطني L4-L5'],
-      createdAt: new Date().toISOString(),
-    };
+function mapBookingRow(row: any): Booking {
+  return {
+    id: row.id,
+    bookingNumber: row.booking_number,
+    patientId: row.patient_id,
+    patientName: row.patient_name,
+    patientPhone: row.patient_phone,
+    doctorId: row.doctor_id,
+    doctorName: row.doctor_name,
+    appointmentType: row.appointment_type,
+    date: row.date,
+    timeSlot: row.time_slot,
+    price: Number(row.price),
+    status: row.status,
+    complaintSummary: row.complaint_summary,
+    specialtyId: row.specialty_id,
+    createdAt: row.created_at,
+    meetingLink: row.meeting_link || undefined,
+    doctorNotes: row.doctor_notes || undefined,
+  };
+}
 
-    const initialBooking: Booking = {
-      id: 'booking-seed-1',
-      bookingNumber: 'RAHA-782194',
-      patientId: initialPatient.id,
-      patientName: initialPatient.name,
-      patientPhone: initialPatient.phone,
-      doctorId: 'doc-1',
-      doctorName: 'د. كريم عبد الرحمن الهواري',
-      appointmentType: 'physical',
-      date: '2026-12-05',
-      timeSlot: '05:30 PM',
-      price: 450,
-      status: 'approved', // already approved so workspace is live!
-      complaintSummary: 'أعاني من آلام مبرحة أسفل الظهر تمتد للساق اليمنى منذ 3 أسابيع بعد رفع حمل ثقيل',
-      specialtyId: 'orthopedic',
-      createdAt: '2026-11-28T14:30:00Z',
-      doctorNotes: 'كشف أولي بالعيادة: اشتباه انزلاق غضروفي L4-L5، المتابعة مستمرة أونلاين عبر المنصة.',
-    };
+function mapExerciseRow(row: any): ExercisePrescription {
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    titleAr: row.title_ar,
+    titleEn: row.title_en,
+    targetArea: row.target_area,
+    targetJoint: row.target_joint,
+    repetitions: row.repetitions,
+    sets: row.sets,
+    frequency: row.frequency,
+    instructionStepsAr: row.instruction_steps_ar || [],
+    instructionStepsEn: row.instruction_steps_en || [],
+    imageUrls: row.image_urls || [],
+    targetRomAngle: row.target_rom_angle,
+    cautionNotesAr: row.caution_notes_ar || '',
+    cautionNotesEn: row.caution_notes_en || '',
+    createdAt: row.created_at,
+  };
+}
 
-    const initialExercises: ExercisePrescription[] = [
-      {
-        id: 'ex-1',
-        bookingId: initialBooking.id,
-        titleAr: 'تمرين إمالة الحوض لتخفيف الضغط القطني',
-        titleEn: 'Pelvic Tilt Lumbar Decompression Exercise',
-        targetArea: 'أسفل الظهر وعضلات الجذع العميقة',
-        targetJoint: 'الفقرات القطنية والحوض',
-        repetitions: 10,
-        sets: 3,
-        frequency: 'مرتين يومياً صباحاً ومساءً',
-        instructionStepsAr: [
-          'الاستلقاء على الظهر مع ثني الركبتين ووضع باطن القدمين مستوياً على الأرض',
-          'شد عضلات البطن للداخل والضغط بأسفل الظهر برفق نحو الأرضية',
-          'الثبات في هذه الوضعية لمدة 5 ثوانٍ مع التنفس المنتظم',
-          'الاسترخاء والعودة لنقطة البداية ببطء',
-          'تكرار الحركة 10 مرات متتالية',
-        ],
-        instructionStepsEn: [
-          'Lie flat on your back with knees bent and feet flat on the floor',
-          'Engage abdominal muscles and flatten lower back gently against the surface',
-          'Hold the position for 5 seconds while breathing smoothly',
-          'Release and slowly return to starting position',
-          'Repeat for 10 controlled repetitions',
-        ],
-        imageUrls: [
-          'https://images.unsplash.com/photo-1518611012118-696072aa579a?w=400&auto=format&fit=crop&q=80',
-          'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=400&auto=format&fit=crop&q=80',
-          'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=400&auto=format&fit=crop&q=80',
-          'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=400&auto=format&fit=crop&q=80',
-          'https://images.unsplash.com/photo-1599447421416-3414500d18a5?w=400&auto=format&fit=crop&q=80',
-        ],
-        targetRomAngle: 45,
-        cautionNotesAr: 'توقف فوراً إذا شعرت بزيادة الألم أو تنميل مفاجئ أسفل الساق.',
-        cautionNotesEn: 'Stop immediately if pain intensifies or numbness radiates down the leg.',
-        createdAt: '2026-11-29T10:00:00Z',
-      },
-      {
-        id: 'ex-2',
-        bookingId: initialBooking.id,
-        titleAr: 'تمرين جسر الحوض لتقوية عضلات الألوية والظهر',
-        titleEn: 'Glute Bridge for Lumbo-Pelvic Stability',
-        targetArea: 'عضلات الألوية وأوتار الركبة وأسفل الظهر',
-        targetJoint: 'مفصل الفخذ والعمود الفقري القطني',
-        repetitions: 12,
-        sets: 3,
-        frequency: 'يوم بعد يوم',
-        instructionStepsAr: [
-          'الاستلقاء على الظهر وثني الركبتين مع مباعدة القدمين بعرض الكتفين',
-          'الضغط على الكعبين ورفع الحوض لأعلى حتى يشكل الجسم خطاً مستقيماً من الركبتين إلى الكتفين',
-          'عصر عضلات الألوية في القمة لمدة 3 ثوانٍ دون تقويس الظهر بشكل مفرط',
-          'النزول لأسفل ببطء وتحكم',
-        ],
-        instructionStepsEn: [
-          'Lie on your back, knees bent, feet hip-width apart',
-          'Drive through your heels to lift hips until knees, hips, and shoulders form a straight line',
-          'Squeeze glutes at top for 3 seconds without overextending lower back',
-          'Lower down with control',
-        ],
-        imageUrls: [
-          'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=400&auto=format&fit=crop&q=80',
-          'https://images.unsplash.com/photo-1518611012118-696072aa579a?w=400&auto=format&fit=crop&q=80',
-          'https://images.unsplash.com/photo-1571019614242-c5c5dee9f50b?w=400&auto=format&fit=crop&q=80',
-          'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=400&auto=format&fit=crop&q=80',
-          'https://images.unsplash.com/photo-1599447421416-3414500d18a5?w=400&auto=format&fit=crop&q=80',
-        ],
-        targetRomAngle: 60,
-        cautionNotesAr: 'تجنب رفع الحوض أعلى من مستوى الصدر لمنع الضغط الزائد على الفقرات القطنية.',
-        cautionNotesEn: 'Avoid overarching lower back beyond chest level.',
-        createdAt: '2026-11-29T10:05:00Z',
-      },
-    ];
+function mapRomRow(row: any): RomProgressPoint {
+  return {
+    date: row.date,
+    sessionNumber: row.session_number,
+    measuredAngle: row.measured_angle,
+    targetAngle: row.target_angle,
+    jointName: row.joint_name,
+  };
+}
 
-    const initialRom: RomProgressPoint[] = [
-      { date: '2026-11-20', sessionNumber: 1, measuredAngle: 25, targetAngle: 75, jointName: 'ثني الجذع القطني (Lumbar Flexion)' },
-      { date: '2026-11-23', sessionNumber: 2, measuredAngle: 35, targetAngle: 75, jointName: 'ثني الجذع القطني (Lumbar Flexion)' },
-      { date: '2026-11-26', sessionNumber: 3, measuredAngle: 48, targetAngle: 75, jointName: 'ثني الجذع القطني (Lumbar Flexion)' },
-      { date: '2026-11-29', sessionNumber: 4, measuredAngle: 62, targetAngle: 75, jointName: 'ثني الجذع القطني (Lumbar Flexion)' },
-    ];
+function mapReportRow(row: any): MedicalReportRecord {
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    patientId: row.patient_id,
+    doctorId: row.doctor_id,
+    documentType: row.document_type,
+    fileUrl: row.file_url,
+    fileName: row.file_name,
+    aiPreliminaryAnalysis: row.ai_preliminary_analysis,
+    doctorComments: row.doctor_comments || undefined,
+    isDoctorApproved: Boolean(row.is_doctor_approved),
+    createdAt: row.created_at,
+    approvedAt: row.approved_at || undefined,
+  };
+}
 
-    const initialReports: MedicalReportRecord[] = [
-      {
-        id: 'rep-1',
-        bookingId: initialBooking.id,
-        patientId: initialPatient.id,
-        doctorId: 'doc-1',
-        documentType: 'mri',
-        fileUrl: '/docs/sample_lumbar_mri.jpg',
-        fileName: 'MRI_Lumbar_Spine_L4_L5.jpg',
-        aiPreliminaryAnalysis: 'تحليل أولي بالذكاء الاصطناعي (مسودة غير نهائية):\n- يُظهر الفحص انزلاقاً غضروفياً خلفياً جانبياً أيسر بين الفقرتين القطنيتين L4-L5 مع ضغط خفيف على الجذر العصبي L5.\n- المفاصل الوجيهية تظهر سلامة نسبية دون تزحزح فقاري.\n- تنبيه طبي: هذا التحليل أولي استرشادي ويتطلب مراجعة واعتماد دكتور العلاج الطبيعي المعالج.',
-        doctorComments: 'تمت مراجعة صور الرنين واعتماد التقرير. الحالة مناسبة جداً لبروتوكول العلاج الطبيعي التحفظي وتقوية عضلات الكور دون الحاجة لأي تدخل جراحي.',
-        isDoctorApproved: true,
-        createdAt: '2026-11-28T16:00:00Z',
-        approvedAt: '2026-11-28T17:30:00Z',
-      },
-    ];
-
-    const initialFeedbacks: PostSessionFeedback[] = [
-      {
-        id: 'fb-1',
-        bookingId: initialBooking.id,
-        sessionDate: '2026-11-29',
-        experiencedPain: false,
-        painLevel: 2,
-        difficultyLevel: 'moderate',
-        patientComments: 'شعرت بتحسن خفيف في حركة أسفل الظهر بعد انتهاء تمرين إمالة الحوض.',
-        doctorReviewed: true,
-        createdAt: '2026-11-29T18:00:00Z',
-      },
-    ];
-
-    global.__raha_db = {
-      doctors: [...INITIAL_DOCTORS],
-      patients: [initialPatient],
-      bookings: [initialBooking],
-      exercises: initialExercises,
-      romPoints: { [initialBooking.id]: initialRom },
-      reports: initialReports,
-      feedbacks: initialFeedbacks,
-    };
-  }
-  return global.__raha_db;
+function mapFeedbackRow(row: any): PostSessionFeedback {
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    sessionDate: row.session_date,
+    experiencedPain: Boolean(row.experienced_pain),
+    painLocation: row.pain_location || undefined,
+    painLevel: Number(row.pain_level ?? 0),
+    difficultyLevel: row.difficulty_level,
+    patientComments: row.patient_comments || undefined,
+    doctorReviewed: Boolean(row.doctor_reviewed),
+    createdAt: row.created_at,
+  };
 }
 
 export const db = {
+  // SPECIALTIES
+  getSpecialties: async () => {
+    const { data, error } = await supabaseAdmin
+      .from('specialties')
+      .select('*')
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
   // DOCTORS
-  getDoctors: (): Doctor[] => {
-    return getDatabase().doctors;
+  getDoctors: async (includeUnapproved = false): Promise<Doctor[]> => {
+    let query = supabaseAdmin
+      .from('doctors')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (!includeUnapproved) {
+      query = query.eq('is_admin_approved', true);
+    }
+
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapDoctorRow);
   },
 
-  getDoctorById: (id: string): Doctor | undefined => {
-    return getDatabase().doctors.find((d) => d.id === id);
+  getDoctorById: async (id: string): Promise<Doctor | null> => {
+    const { data, error } = await supabaseAdmin
+      .from('doctors')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? mapDoctorRow(data) : null;
   },
 
-  createDoctor: (doctorData: Omit<Doctor, 'id' | 'createdAt'>): Doctor => {
-    const newDoc: Doctor = {
-      ...doctorData,
-      id: `doc-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    getDatabase().doctors.unshift(newDoc);
-    return newDoc;
+  getDoctorByUserId: async (userId: string): Promise<Doctor | null> => {
+    const { data, error } = await supabaseAdmin
+      .from('doctors')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? mapDoctorRow(data) : null;
+  },
+
+  createDoctor: async (
+    doctorData: Omit<Doctor, 'id' | 'createdAt'>
+  ): Promise<Doctor> => {
+    const { data, error } = await supabaseAdmin
+      .from('doctors')
+      .insert({
+        user_id: doctorData.userId || null,
+        name_ar: doctorData.nameAr,
+        name_en: doctorData.nameEn,
+        email: doctorData.email,
+        phone: doctorData.phone,
+        whatsapp: doctorData.whatsapp,
+        age: doctorData.age,
+        gender: doctorData.gender,
+        governorate: doctorData.governorate,
+        clinic_address: doctorData.clinicAddress,
+        online_available: doctorData.onlineAvailable,
+        classification: doctorData.classification,
+        primary_specialty: doctorData.primarySpecialty,
+        additional_specialties: doctorData.additionalSpecialties || [],
+        profile_photo: doctorData.profilePhoto,
+        verification: doctorData.verification,
+        pricing: doctorData.pricing,
+        rating: doctorData.rating ?? 5.0,
+        reviews_count: doctorData.reviewsCount ?? 0,
+        years_of_experience: doctorData.yearsOfExperience ?? 1,
+        about_ar: doctorData.aboutAr || '',
+        about_en: doctorData.aboutEn || '',
+        supported_conditions_ar: doctorData.supportedConditionsAr || [],
+        supported_conditions_en: doctorData.supportedConditionsEn || [],
+        is_admin_approved: doctorData.isAdminApproved ?? true,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapDoctorRow(data);
+  },
+
+  updateDoctorApproval: async (doctorId: string, isAdminApproved: boolean): Promise<Doctor | null> => {
+    const { data, error } = await supabaseAdmin
+      .from('doctors')
+      .update({ is_admin_approved: isAdminApproved })
+      .eq('id', doctorId)
+      .select('*')
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? mapDoctorRow(data) : null;
   },
 
   // PATIENTS
-  getPatientById: (id: string): Patient | undefined => {
-    return getDatabase().patients.find((p) => p.id === id);
+  getPatients: async (): Promise<Patient[]> => {
+    const { data, error } = await supabaseAdmin
+      .from('patients')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapPatientRow);
   },
 
-  createPatient: (patientData: Omit<Patient, 'id' | 'createdAt'>): Patient => {
-    const newPatient: Patient = {
-      ...patientData,
-      id: `pat-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    getDatabase().patients.unshift(newPatient);
-    return newPatient;
+  getPatientByUserId: async (userId: string): Promise<Patient | null> => {
+    const { data, error } = await supabaseAdmin
+      .from('patients')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? mapPatientRow(data) : null;
+  },
+
+  createPatient: async (
+    patientData: Omit<Patient, 'id' | 'createdAt'>
+  ): Promise<Patient> => {
+    const { data, error } = await supabaseAdmin
+      .from('patients')
+      .insert({
+        user_id: patientData.userId || null,
+        name: patientData.name,
+        email: patientData.email,
+        phone: patientData.phone,
+        age: patientData.age,
+        gender: patientData.gender,
+        governorate: patientData.governorate,
+        medical_conditions: patientData.medicalConditions || [],
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapPatientRow(data);
   },
 
   // BOOKINGS
-  getBookings: (): Booking[] => {
-    return getDatabase().bookings;
+  getBookings: async (): Promise<Booking[]> => {
+    const { data, error } = await supabaseAdmin
+      .from('bookings')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapBookingRow);
   },
 
-  getBookingById: (id: string): Booking | undefined => {
-    return getDatabase().bookings.find((b) => b.id === id);
+  getBookingById: async (id: string): Promise<Booking | null> => {
+    const { data, error } = await supabaseAdmin
+      .from('bookings')
+      .select('*')
+      .eq('id', id)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? mapBookingRow(data) : null;
   },
 
-  getBookingsByPatientId: (patientId: string): Booking[] => {
-    return getDatabase().bookings.filter((b) => b.patientId === patientId);
+  getBookingsByPatientId: async (patientId: string): Promise<Booking[]> => {
+    const { data, error } = await supabaseAdmin
+      .from('bookings')
+      .select('*')
+      .eq('patient_id', patientId)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapBookingRow);
   },
 
-  getBookingsByDoctorId: (doctorId: string): Booking[] => {
-    return getDatabase().bookings.filter((b) => b.doctorId === doctorId);
+  getBookingsByDoctorId: async (doctorId: string): Promise<Booking[]> => {
+    const { data, error } = await supabaseAdmin
+      .from('bookings')
+      .select('*')
+      .eq('doctor_id', doctorId)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapBookingRow);
   },
 
-  createBooking: (bookingData: Omit<Booking, 'id' | 'bookingNumber' | 'createdAt' | 'status'>): Booking => {
-    // Generate unique booking number e.g. RAHA-592814
+  createBooking: async (
+    bookingData: Omit<Booking, 'id' | 'bookingNumber' | 'createdAt' | 'status'>
+  ): Promise<Booking> => {
     const randNum = Math.floor(100000 + Math.random() * 900000);
     const bookingNumber = `RAHA-${randNum}`;
+    const meetingLink =
+      bookingData.appointmentType === 'online'
+        ? `https://meet.raha-tech.com/room/${bookingNumber}`
+        : null;
 
-    const newBooking: Booking = {
-      ...bookingData,
-      id: `booking-${Date.now()}`,
-      bookingNumber,
-      status: 'pending',
-      createdAt: new Date().toISOString(),
-      meetingLink: bookingData.appointmentType === 'online' ? `https://meet.raha-tech.com/room/${bookingNumber}` : undefined,
-    };
+    const { data, error } = await supabaseAdmin
+      .from('bookings')
+      .insert({
+        booking_number: bookingNumber,
+        patient_id: bookingData.patientId || null,
+        patient_name: bookingData.patientName,
+        patient_phone: bookingData.patientPhone,
+        doctor_id: bookingData.doctorId,
+        doctor_name: bookingData.doctorName,
+        appointment_type: bookingData.appointmentType,
+        date: bookingData.date,
+        time_slot: bookingData.timeSlot,
+        price: bookingData.price,
+        status: 'pending',
+        complaint_summary: bookingData.complaintSummary,
+        specialty_id: bookingData.specialtyId,
+        meeting_link: meetingLink,
+      })
+      .select('*')
+      .single();
 
-    getDatabase().bookings.unshift(newBooking);
+    if (error) throw new Error(error.message);
 
-    // Initialize ROM points array for this booking
-    if (!getDatabase().romPoints[newBooking.id]) {
-      getDatabase().romPoints[newBooking.id] = [
-        {
-          date: new Date().toISOString().split('T')[0],
-          sessionNumber: 1,
-          measuredAngle: 30,
-          targetAngle: 80,
-          jointName: 'المدى الحركي المستهدف (Target Joint ROM)',
-        },
-      ];
+    // Initialize initial ROM baseline point
+    await supabaseAdmin.from('rom_progress').insert({
+      booking_id: data.id,
+      date: new Date().toISOString().split('T')[0],
+      session_number: 1,
+      measured_angle: 30,
+      target_angle: 80,
+      joint_name: 'المدى الحركي المستهدف (Target Joint ROM)',
+    });
+
+    return mapBookingRow(data);
+  },
+
+  updateBookingStatus: async (
+    id: string,
+    status: Booking['status'],
+    doctorNotes?: string
+  ): Promise<Booking | null> => {
+    const payload: Record<string, any> = { status };
+    if (doctorNotes !== undefined) {
+      payload.doctor_notes = doctorNotes;
     }
 
-    return newBooking;
+    const { data, error } = await supabaseAdmin
+      .from('bookings')
+      .update(payload)
+      .eq('id', id)
+      .select('*')
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    return data ? mapBookingRow(data) : null;
   },
 
-  updateBookingStatus: (id: string, status: Booking['status'], doctorNotes?: string): Booking | null => {
-    const booking = getDatabase().bookings.find((b) => b.id === id);
-    if (!booking) return null;
-    booking.status = status;
-    if (doctorNotes) {
-      booking.doctorNotes = doctorNotes;
-    }
-    return booking;
+  // WORKSPACE: EXERCISES, ROM, REPORTS, FEEDBACK
+  getExercisesByBookingId: async (bookingId: string): Promise<ExercisePrescription[]> => {
+    const { data, error } = await supabaseAdmin
+      .from('exercises')
+      .select('*')
+      .eq('booking_id', bookingId)
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapExerciseRow);
   },
 
-  // WORKSPACE (EXERCISES, ROM, REPORTS, FEEDBACK)
-  getExercisesByBookingId: (bookingId: string): ExercisePrescription[] => {
-    return getDatabase().exercises.filter((ex) => ex.bookingId === bookingId);
+  addExercise: async (
+    exercise: Omit<ExercisePrescription, 'id' | 'createdAt'>
+  ): Promise<ExercisePrescription> => {
+    const { data, error } = await supabaseAdmin
+      .from('exercises')
+      .insert({
+        booking_id: exercise.bookingId,
+        title_ar: exercise.titleAr,
+        title_en: exercise.titleEn,
+        target_area: exercise.targetArea,
+        target_joint: exercise.targetJoint,
+        repetitions: exercise.repetitions,
+        sets: exercise.sets,
+        frequency: exercise.frequency,
+        instruction_steps_ar: exercise.instructionStepsAr,
+        instruction_steps_en: exercise.instructionStepsEn,
+        image_urls: exercise.imageUrls,
+        target_rom_angle: exercise.targetRomAngle,
+        caution_notes_ar: exercise.cautionNotesAr,
+        caution_notes_en: exercise.cautionNotesEn,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapExerciseRow(data);
   },
 
-  addExercise: (exercise: Omit<ExercisePrescription, 'id' | 'createdAt'>): ExercisePrescription => {
-    const newEx: ExercisePrescription = {
-      ...exercise,
-      id: `ex-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    getDatabase().exercises.push(newEx);
-    return newEx;
+  getRomPoints: async (bookingId: string): Promise<RomProgressPoint[]> => {
+    const { data, error } = await supabaseAdmin
+      .from('rom_progress')
+      .select('*')
+      .eq('booking_id', bookingId)
+      .order('session_number', { ascending: true });
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapRomRow);
   },
 
-  getRomPoints: (bookingId: string): RomProgressPoint[] => {
-    return getDatabase().romPoints[bookingId] || [];
+  addRomPoint: async (bookingId: string, point: RomProgressPoint): Promise<RomProgressPoint> => {
+    const { data, error } = await supabaseAdmin
+      .from('rom_progress')
+      .insert({
+        booking_id: bookingId,
+        date: point.date,
+        session_number: point.sessionNumber,
+        measured_angle: point.measuredAngle,
+        target_angle: point.targetAngle,
+        joint_name: point.jointName,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapRomRow(data);
   },
 
-  addRomPoint: (bookingId: string, point: RomProgressPoint): void => {
-    if (!getDatabase().romPoints[bookingId]) {
-      getDatabase().romPoints[bookingId] = [];
-    }
-    getDatabase().romPoints[bookingId].push(point);
+  getReportsByBookingId: async (bookingId: string): Promise<MedicalReportRecord[]> => {
+    const { data, error } = await supabaseAdmin
+      .from('medical_reports')
+      .select('*')
+      .eq('booking_id', bookingId)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapReportRow);
   },
 
-  getReportsByBookingId: (bookingId: string): MedicalReportRecord[] => {
-    return getDatabase().reports.filter((r) => r.bookingId === bookingId);
+  addReportRecord: async (
+    report: Omit<MedicalReportRecord, 'id' | 'createdAt'>
+  ): Promise<MedicalReportRecord> => {
+    const { data, error } = await supabaseAdmin
+      .from('medical_reports')
+      .insert({
+        booking_id: report.bookingId,
+        patient_id: report.patientId || null,
+        doctor_id: report.doctorId || null,
+        document_type: report.documentType,
+        file_url: report.fileUrl,
+        file_name: report.fileName,
+        ai_preliminary_analysis: report.aiPreliminaryAnalysis,
+        doctor_comments: report.doctorComments || null,
+        is_doctor_approved: report.isDoctorApproved ?? false,
+      })
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return mapReportRow(data);
   },
 
-  addReportRecord: (report: Omit<MedicalReportRecord, 'id' | 'createdAt'>): MedicalReportRecord => {
-    const newRecord: MedicalReportRecord = {
-      ...report,
-      id: `rep-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    getDatabase().reports.unshift(newRecord);
-    return newRecord;
+  approveReportRecord: async (
+    reportId: string,
+    doctorComments: string
+  ): Promise<MedicalReportRecord | null> => {
+    const { data, error } = await supabaseAdmin
+      .from('medical_reports')
+      .update({
+        is_doctor_approved: true,
+        doctor_comments: doctorComments,
+        approved_at: new Date().toISOString(),
+      })
+      .eq('id', reportId)
+      .select('*')
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    return data ? mapReportRow(data) : null;
   },
 
-  approveReportRecord: (reportId: string, doctorComments: string): MedicalReportRecord | null => {
-    const report = getDatabase().reports.find((r) => r.id === reportId);
-    if (!report) return null;
-    report.isDoctorApproved = true;
-    report.doctorComments = doctorComments;
-    report.approvedAt = new Date().toISOString();
-    return report;
+  getFeedbacksByBookingId: async (bookingId: string): Promise<PostSessionFeedback[]> => {
+    const { data, error } = await supabaseAdmin
+      .from('post_session_feedback')
+      .select('*')
+      .eq('booking_id', bookingId)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map(mapFeedbackRow);
   },
 
-  getFeedbacksByBookingId: (bookingId: string): PostSessionFeedback[] => {
-    return getDatabase().feedbacks.filter((f) => f.bookingId === bookingId);
-  },
+  addFeedback: async (
+    feedback: Omit<PostSessionFeedback, 'id' | 'createdAt'>
+  ): Promise<PostSessionFeedback> => {
+    const { data, error } = await supabaseAdmin
+      .from('post_session_feedback')
+      .insert({
+        booking_id: feedback.bookingId,
+        session_date: feedback.sessionDate,
+        experienced_pain: feedback.experiencedPain,
+        pain_location: feedback.painLocation || null,
+        pain_level: feedback.painLevel,
+        difficulty_level: feedback.difficultyLevel,
+        patient_comments: feedback.patientComments || null,
+        doctor_reviewed: feedback.doctorReviewed ?? false,
+      })
+      .select('*')
+      .single();
 
-  addFeedback: (feedback: Omit<PostSessionFeedback, 'id' | 'createdAt'>): PostSessionFeedback => {
-    const newFb: PostSessionFeedback = {
-      ...feedback,
-      id: `fb-${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    getDatabase().feedbacks.unshift(newFb);
-    return newFb;
+    if (error) throw new Error(error.message);
+    return mapFeedbackRow(data);
   },
 
   // AI DOCUMENT VERIFICATION FOR DOCTORS
@@ -346,9 +552,6 @@ export const db = {
     fileName: string,
     doctorName?: string
   ): Promise<VerificationDocument> => {
-    // Simulate AI document examination with realistic delay
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-
     const isLicense = docType === 'practice_license';
     const randId = Math.floor(1000 + Math.random() * 9000);
 
@@ -362,9 +565,12 @@ export const db = {
       extractedInfo: {
         licenseNumber: isLicense ? `PT-EGY-2024-${randId}` : `CERT-DEG-2024-${randId}`,
         doctorName: doctorName || 'دكتور العلاج الطبيعي المعتمد',
-        issuingAuthority: isLicense ? 'النقابة العامة لأطباء العلاج الطبيعي المصرية' : 'كلية العلاج الطبيعي - المجلس الأعلى للجامعات',
+        issuingAuthority: isLicense
+          ? 'النقابة العامة لأطباء العلاج الطبيعي المصرية'
+          : 'كلية العلاج الطبيعي - المجلس الأعلى للجامعات',
         issueDate: '2024-05-15',
-        notes: 'تم فحص الوثيقة بالذكاء الاصطناعي: تم التحقق من سلامة الباركود والختم الرسمي وتطابق بيانات المزاولة بنسبة ثقة 97%.',
+        notes:
+          'تم فحص الوثيقة بالذكاء الاصطناعي: تم التحقق من سلامة الباركود والختم الرسمي وتطابق بيانات المزاولة بنسبة ثقة 97%.',
       },
     };
   },
@@ -374,23 +580,21 @@ export const db = {
     fileType: 'xray' | 'mri' | 'lab' | 'prescription' | 'report',
     fileName: string
   ): Promise<{ preliminaryAnalysis: string; confidence: number }> => {
-    await new Promise((resolve) => setTimeout(resolve, 1800));
-
     let analysis = '';
     if (fileType === 'mri') {
       analysis = `مسودة تقرير الذكاء الاصطناعي الاسترشادي (AI Smart Scan Draft):
-• تقرير فحص الرنين المغناطيسي: وجود نتوء غضروفي خفيف إلى متوسط مع الحفاظ على ارتفاع المسافات بين الفقرات.
+• تقرير فحص الرنين المغناطيسي (${fileName}): وجود نتوء غضروفي خفيف إلى متوسط مع الحفاظ على ارتفاع المسافات بين الفقرات.
 • الأوتار والأربطة المحيطة: سلامة الرباط الصليبي الخلفي مع إجهاد طفيف بالرباط الجانبي.
 • التوجيه الطبي المبدئي: يوصى بتمارين تقوية العضلات الداعمة وتجنب الأحمال المحورية العالية.
 • تنبيه أمان طبي: هذه مسودة تحليل أولي استرشادي، والقرار النهائي والتشخيص ملزم بمراجعة واعتماد أخصائي العلاج الطبيعي المعالج.`;
     } else if (fileType === 'xray') {
       analysis = `مسودة تقرير الذكاء الاصطناعي الاسترشادي (AI Smart Scan Draft):
-• صورة الأشعة السينية X-Ray: كثافة عظمية مقبولة، ضيق طفيف بالمسافة المفصلية لا يتجاوز الدرجة الأولى (خشونة مبكرة).
+• صورة الأشعة السينية X-Ray (${fileName}): كثافة عظمية مقبولة، ضيق طفيف بالمسافة المفصلية لا يتجاوز الدرجة الأولى (خشونة مبكرة).
 • التوجيه الطبي المبدئي: الحفاظ على الحركة المنتظمة وتخفيف إجهاد المفاصل.
 • تنبيه أمان طبي: هذه مسودة تحليل أولي استرشادي، والقرار النهائي والتشخيص ملزم بمراجعة واعتماد أخصائي العلاج الطبيعي المعالج.`;
     } else {
       analysis = `مسودة تقرير الذكاء الاصطناعي الاسترشادي (AI Smart Scan Draft):
-• فحص المستند الطبي المرفق: تم استخراج البيانات والنتائج السريرية بنجاح وإعداد ملخص لحالة المفصل والأربطة.
+• فحص المستند الطبي المرفق (${fileName}): تم استخراج البيانات والنتائج السريرية بنجاح وإعداد ملخص لحالة المفصل والأربطة.
 • التوجيه الطبي المبدئي: عرض الملف على الطبيب لوضع الجرعة التدريبية المناسبة لمدى الحركة ROM.
 • تنبيه أمان طبي: هذه مسودة تحليل أولي استرشادي، والقرار النهائي والتشخيص ملزم بمراجعة واعتماد أخصائي العلاج الطبيعي المعالج.`;
     }

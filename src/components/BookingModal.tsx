@@ -42,8 +42,8 @@ export default function BookingModal({
   const [date, setDate] = useState('2026-12-04');
   const [timeSlot, setTimeSlot] = useState('06:00 PM');
   const [complaint, setComplaint] = useState('');
-  const [patientName, setPatientName] = useState(user?.name || 'محمود أحمد عثمان');
-  const [patientPhone, setPatientPhone] = useState(user?.phone || '+201005544332');
+  const [patientName, setPatientName] = useState(user?.name || '');
+  const [patientPhone, setPatientPhone] = useState(user?.phone || '');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedBooking, setConfirmedBooking] = useState<any | null>(null);
 
@@ -61,7 +61,7 @@ export default function BookingModal({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          patientId: user?.id || 'patient-demo-1',
+          patientId: user?.id || null,
           patientName,
           patientPhone,
           doctorId: doctor.id,

@@ -8,20 +8,14 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useAuth } from '@/context/AuthContext';
 import { GOVERNORATES } from '@/data/specialties';
 import {
-  User,
-  Phone,
-  Mail,
-  Lock,
-  MapPin,
-  Calendar,
-  CheckCircle2,
   ChevronRight,
   ChevronLeft,
+  AlertCircle,
 } from 'lucide-react';
 
 export default function PatientRegisterPage() {
   const { t, language, direction } = useLanguage();
-  const { loginAsPatient } = useAuth();
+  const { signIn } = useAuth();
   const router = useRouter();
 
   const [name, setName] = useState('');
@@ -33,28 +27,50 @@ export default function PatientRegisterPage() {
   const [conditions, setConditions] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setErrorMsg('');
 
-    setTimeout(() => {
-      const newPatient = {
-        id: `pat-${Date.now()}`,
-        name,
-        email,
-        phone,
-        age: Number(age),
-        gender,
-        governorate,
-        medicalConditions: conditions ? conditions.split('،').map((c) => c.trim()) : [],
-        createdAt: new Date().toISOString(),
-      };
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role: 'patient',
+          fullName: name.trim(),
+          email: email.trim(),
+          password,
+          phone: phone.trim(),
+          age: Number(age),
+          gender,
+          governorate,
+          medicalConditions: conditions ? conditions.split(/[،,]/).map((c) => c.trim()).filter(Boolean) : [],
+        }),
+      });
 
-      loginAsPatient(newPatient);
+      const data = await res.json();
+      if (!data.success) {
+        setErrorMsg(data.error || 'Failed to register patient');
+        setLoading(false);
+        return;
+      }
+
+      const loginRes = await signIn(email.trim(), password);
       setLoading(false);
+      if (!loginRes.success) {
+        setErrorMsg(loginRes.error || 'Account created, please sign in.');
+        router.push('/login');
+        return;
+      }
+
       router.push('/patient/dashboard');
-    }, 700);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Registration error');
+      setLoading(false);
+    }
   };
 
   return (
@@ -87,6 +103,13 @@ export default function PatientRegisterPage() {
           onSubmit={handleSubmit}
           className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-xl space-y-4"
         >
+          {errorMsg && (
+            <div className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           {/* Full Name */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -202,11 +225,12 @@ export default function PatientRegisterPage() {
           {/* Password */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              {t('password')} *
+              {t('password')} * (6+ {language === 'ar' ? 'أحرف' : 'chars'})
             </label>
             <input
               type="password"
               required
+              minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
@@ -217,7 +241,7 @@ export default function PatientRegisterPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-95 transition-all"
+            className="w-full py-3 rounded-xl font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-md text-xs sm:text-sm flex items-center justify-center gap-2 active:scale-95 transition-all disabled:opacity-50"
           >
             {loading ? (
               <span>{t('loading')}</span>

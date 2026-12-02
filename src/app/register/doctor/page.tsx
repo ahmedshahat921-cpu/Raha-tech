@@ -25,13 +25,14 @@ import {
 
 export default function DoctorRegisterPage() {
   const { t, language, direction } = useLanguage();
-  const { loginAsDoctor } = useAuth();
+  const { signIn } = useAuth();
   const router = useRouter();
 
   // Basic Information
   const [nameAr, setNameAr] = useState('');
   const [nameEn, setNameEn] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('+2010');
   const [age, setAge] = useState<number>(38);
   const [gender, setGender] = useState<'male' | 'female'>('male');
@@ -95,9 +96,12 @@ export default function DoctorRegisterPage() {
       const whatsapp = cleanPhone.replace(/[^0-9]/g, '');
 
       const doctorPayload = {
+        role: 'doctor',
+        fullName: nameAr || nameEn || 'د. طبيب علاج طبيعي',
+        password,
         nameAr: nameAr || 'د. طبيب علاج طبيعي',
         nameEn: nameEn || 'Dr. Physical Therapist',
-        email,
+        email: email.trim(),
         phone: cleanPhone,
         whatsapp,
         age: Number(age),
@@ -122,7 +126,7 @@ export default function DoctorRegisterPage() {
           followUp: Number(followUpPrice),
         },
         rating: 5.0,
-        reviewsCount: 1,
+        reviewsCount: 0,
         yearsOfExperience: Math.max(1, age - 24),
         aboutAr: aboutAr || 'أخصائي علاج طبيعي معتمد متخصص في التأهيل الحركي المتقدم.',
         aboutEn: 'Certified Physiotherapist specializing in evidence-based musculoskeletal rehabilitation.',
@@ -130,7 +134,7 @@ export default function DoctorRegisterPage() {
         supportedConditionsEn: ['Joint pain', 'Motor rehabilitation', 'Spine therapy'],
       };
 
-      const response = await fetch('/api/doctors', {
+      const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(doctorPayload),
@@ -138,7 +142,11 @@ export default function DoctorRegisterPage() {
 
       const data = await response.json();
       if (data.success && data.doctor) {
-        loginAsDoctor(data.doctor);
+        const loginRes = await signIn(email.trim(), password);
+        if (!loginRes.success) {
+          router.push('/login');
+          return;
+        }
         router.push('/doctor/dashboard');
       } else {
         setErrorMsg(data.error || 'Failed to register doctor');
@@ -249,6 +257,21 @@ export default function DoctorRegisterPage() {
                   className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-raha-gold-500 outline-none"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                {t('password')} * (6+ {language === 'ar' ? 'أحرف' : 'chars'})
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-raha-gold-500 outline-none"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

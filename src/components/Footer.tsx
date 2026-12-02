@@ -121,7 +121,7 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link href="/workspace/booking-seed-1" className="hover:text-raha-gold-400 transition-colors">
+                <Link href="/workspace" className="hover:text-raha-gold-400 transition-colors">
                   {t('myWorkspace')}
                 </Link>
               </li>

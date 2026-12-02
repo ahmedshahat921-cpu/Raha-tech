@@ -26,18 +26,24 @@ import {
 
 export default function PatientDashboard() {
   const { t, language, direction } = useLanguage();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchBookings();
-  }, [user]);
+    if (authLoading) return;
+    if (!user) {
+      setBookings([]);
+      setLoading(false);
+      return;
+    }
+    fetchBookings(user.id);
+  }, [user, authLoading]);
 
-  const fetchBookings = async () => {
+  const fetchBookings = async (patientId: string) => {
     setLoading(true);
     try {
-      const res = await fetch('/api/bookings');
+      const res = await fetch(`/api/bookings?patientId=${patientId}`);
       const data = await res.json();
       if (data.success) {
         setBookings(data.bookings);
@@ -49,6 +55,30 @@ export default function PatientDashboard() {
     }
   };
 
+  if (!authLoading && !user) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-16 px-4 flex items-center justify-center">
+        <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-3xl p-8 border border-slate-200 dark:border-slate-800 text-center space-y-4">
+          <Calendar className="w-12 h-12 text-raha-gold-500 mx-auto" />
+          <h1 className="text-xl font-black text-slate-900 dark:text-white">
+            {language === 'ar' ? 'تسجيل الدخول مطلوب' : 'Sign In Required'}
+          </h1>
+          <p className="text-xs text-slate-500">
+            {language === 'ar'
+              ? 'يرجى تسجيل الدخول بحساب المريض لعرض حجوزاتك ومتابعة جلساتك.'
+              : 'Please sign in to view your bookings and rehabilitation sessions.'}
+          </p>
+          <Link
+            href="/login"
+            className="inline-flex items-center justify-center px-6 py-3 rounded-xl font-bold bg-raha-gold-500 text-slate-950 text-xs"
+          >
+            {t('login')}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 py-10 transition-colors">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
@@ -59,7 +89,7 @@ export default function PatientDashboard() {
               {language === 'ar' ? 'بوابة المريض والتأهيل الحركي' : 'Patient Rehabilitation Portal'}
             </span>
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              {language === 'ar' ? `مرحباً، ${user?.name || 'محمود عثمان'}` : `Welcome, ${user?.name || 'Mahmoud'}`}
+              {language === 'ar' ? `مرحباً، ${user?.name || ''}` : `Welcome, ${user?.name || ''}`}
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               {t('brandSlogan')} • {language === 'ar' ? 'متابعة مباشرة لجلساتك وتمارينك العلاجية' : 'Direct tracking of your sessions and exercises'}

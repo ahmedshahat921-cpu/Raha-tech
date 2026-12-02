@@ -45,7 +45,7 @@ export default function WorkspacePage() {
   const { user, role } = useAuth();
   const params = useParams();
   const router = useRouter();
-  const bookingId = (params?.bookingId as string) || 'booking-seed-1';
+  const bookingId = params?.bookingId as string;
 
   const [booking, setBooking] = useState<Booking | null>(null);
   const [doctor, setDoctor] = useState<Doctor | null>(null);
@@ -599,8 +599,8 @@ export default function WorkspacePage() {
             {/* AI Smart Scan Modal */}
             <AiSmartScanModal
               bookingId={bookingId}
-              patientId={booking?.patientId || 'patient-demo-1'}
-              doctorId={booking?.doctorId || 'doc-1'}
+              patientId={booking?.patientId || ''}
+              doctorId={booking?.doctorId || ''}
               isOpen={isAiScanOpen}
               onClose={() => setIsAiScanOpen(false)}
               onReportCreated={(newRep) => setReports((prev) => [newRep, ...prev])}

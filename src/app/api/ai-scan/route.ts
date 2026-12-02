@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
 
     let createdRecord = null;
     if (bookingId && patientId && doctorId) {
-      createdRecord = db.addReportRecord({
+      createdRecord = await db.addReportRecord({
         bookingId,
         patientId,
         doctorId,

@@ -7,16 +7,18 @@ export async function GET(
 ) {
   try {
     const { bookingId } = await params;
-    const booking = db.getBookingById(bookingId);
+    const booking = await db.getBookingById(bookingId);
     if (!booking) {
       return NextResponse.json({ success: false, error: 'Booking not found' }, { status: 404 });
     }
 
-    const doctor = db.getDoctorById(booking.doctorId);
-    const exercises = db.getExercisesByBookingId(bookingId);
-    const romPoints = db.getRomPoints(bookingId);
-    const reports = db.getReportsByBookingId(bookingId);
-    const feedbacks = db.getFeedbacksByBookingId(bookingId);
+    const [doctor, exercises, romPoints, reports, feedbacks] = await Promise.all([
+      db.getDoctorById(booking.doctorId),
+      db.getExercisesByBookingId(bookingId),
+      db.getRomPoints(bookingId),
+      db.getReportsByBookingId(bookingId),
+      db.getFeedbacksByBookingId(bookingId),
+    ]);
 
     return NextResponse.json({
       success: true,
@@ -42,7 +44,7 @@ export async function POST(
     const { action } = body;
 
     if (action === 'add_exercise') {
-      const exercise = db.addExercise({
+      const exercise = await db.addExercise({
         bookingId,
         titleAr: body.titleAr,
         titleEn: body.titleEn,
@@ -68,7 +70,7 @@ export async function POST(
     }
 
     if (action === 'add_feedback') {
-      const feedback = db.addFeedback({
+      const feedback = await db.addFeedback({
         bookingId,
         sessionDate: body.sessionDate || new Date().toISOString().split('T')[0],
         experiencedPain: Boolean(body.experiencedPain),
@@ -83,7 +85,7 @@ export async function POST(
 
     if (action === 'approve_report') {
       const { reportId, doctorComments } = body;
-      const approvedReport = db.approveReportRecord(reportId, doctorComments);
+      const approvedReport = await db.approveReportRecord(reportId, doctorComments);
       return NextResponse.json({ success: true, report: approvedReport });
     }
 
@@ -95,7 +97,7 @@ export async function POST(
         targetAngle: Number(body.targetAngle) || 80,
         jointName: body.jointName || 'المدى الحركي المستهدف',
       };
-      db.addRomPoint(bookingId, point);
+      await db.addRomPoint(bookingId, point);
       return NextResponse.json({ success: true, point });
     }
 

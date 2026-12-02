@@ -1,110 +1,118 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { Doctor, Patient } from '@/lib/types';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { Doctor, Patient, UserRole } from '@/lib/types';
+import { supabase } from '@/lib/supabase/client';
 
-export type UserRole = 'patient' | 'doctor';
+export type { UserRole };
 
-interface AuthUser {
+export interface AuthUser {
   id: string;
   name: string;
   email: string;
   role: UserRole;
   phone?: string;
-  doctorData?: Doctor;
-  patientData?: Patient;
+  doctorData?: Doctor | null;
+  patientData?: Patient | null;
 }
 
 interface AuthContextType {
   user: AuthUser | null;
   role: UserRole | null;
-  loginAsPatient: (patient: Patient) => void;
-  loginAsDoctor: (doctor: Doctor) => void;
-  logout: () => void;
-  switchToDemoPatient: () => void;
-  switchToDemoDoctor: () => void;
+  loading: boolean;
+  signIn: (email: string, password: string) => Promise<{ success: boolean; role?: UserRole; error?: string }>;
+  refreshUser: () => Promise<void>;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
 
-  useEffect(() => {
-    const saved = localStorage.getItem('raha_auth_user');
-    if (saved) {
-      try {
-        setUser(JSON.parse(saved));
-      } catch (e) {
-        console.error('Failed to parse auth user', e);
+  const loadUserFromToken = useCallback(async (accessToken: string | undefined) => {
+    if (!accessToken) {
+      setUser(null);
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/auth/me', {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+      const data = await res.json();
+      if (data.success && data.user) {
+        setUser(data.user);
+      } else {
+        setUser(null);
       }
-    } else {
-      // Default to demo patient for an immediate seamless experience
-      const defaultPatient: AuthUser = {
-        id: 'patient-demo-1',
-        name: 'محمود أحمد عثمان',
-        email: 'patient@raha-tech.com',
-        role: 'patient',
-        phone: '+201005544332',
-      };
-      setUser(defaultPatient);
-      localStorage.setItem('raha_auth_user', JSON.stringify(defaultPatient));
+    } catch (err) {
+      console.error('Error loading user profile:', err);
+      setUser(null);
+    } finally {
+      setLoading(false);
     }
   }, []);
 
-  const loginAsPatient = (patient: Patient) => {
-    const authUser: AuthUser = {
-      id: patient.id,
-      name: patient.name,
-      email: patient.email,
-      role: 'patient',
-      phone: patient.phone,
-      patientData: patient,
+  const refreshUser = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    await loadUserFromToken(data.session?.access_token);
+  }, [loadUserFromToken]);
+
+  useEffect(() => {
+    let mounted = true;
+
+    supabase.auth.getSession().then(({ data }) => {
+      if (mounted) {
+        loadUserFromToken(data.session?.access_token);
+      }
+    });
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (mounted) {
+        loadUserFromToken(session?.access_token);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      authListener.subscription.unsubscribe();
     };
-    setUser(authUser);
-    localStorage.setItem('raha_auth_user', JSON.stringify(authUser));
+  }, [loadUserFromToken]);
+
+  const signIn = async (
+    email: string,
+    password: string
+  ): Promise<{ success: boolean; role?: UserRole; error?: string }> => {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error || !data.session) {
+      return { success: false, error: error?.message || 'Invalid email or password' };
+    }
+
+    try {
+      const res = await fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${data.session.access_token}` },
+      });
+      const profileRes = await res.json();
+      if (profileRes.success && profileRes.user) {
+        setUser(profileRes.user);
+        return { success: true, role: profileRes.user.role };
+      }
+    } catch (err) {
+      console.error('Failed fetching profile after sign in', err);
+    }
+
+    const fallbackRole = (data.user?.user_metadata?.role as UserRole) || 'patient';
+    return { success: true, role: fallbackRole };
   };
 
-  const loginAsDoctor = (doctor: Doctor) => {
-    const authUser: AuthUser = {
-      id: doctor.id,
-      name: doctor.nameAr,
-      email: doctor.email,
-      role: 'doctor',
-      phone: doctor.phone,
-      doctorData: doctor,
-    };
-    setUser(authUser);
-    localStorage.setItem('raha_auth_user', JSON.stringify(authUser));
-  };
-
-  const logout = () => {
+  const logout = async () => {
+    await supabase.auth.signOut();
     setUser(null);
-    localStorage.removeItem('raha_auth_user');
-  };
-
-  const switchToDemoPatient = () => {
-    const demoPatient: AuthUser = {
-      id: 'patient-demo-1',
-      name: 'محمود أحمد عثمان',
-      email: 'patient@raha-tech.com',
-      role: 'patient',
-      phone: '+201005544332',
-    };
-    setUser(demoPatient);
-    localStorage.setItem('raha_auth_user', JSON.stringify(demoPatient));
-  };
-
-  const switchToDemoDoctor = () => {
-    const demoDoctor: AuthUser = {
-      id: 'doc-1',
-      name: 'د. كريم عبد الرحمن الهواري',
-      email: 'karim.hawary@example.com',
-      role: 'doctor',
-      phone: '+201012345678',
-    };
-    setUser(demoDoctor);
-    localStorage.setItem('raha_auth_user', JSON.stringify(demoDoctor));
   };
 
   return (
@@ -112,11 +120,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         role: user?.role || null,
-        loginAsPatient,
-        loginAsDoctor,
+        loading,
+        signIn,
+        refreshUser,
         logout,
-        switchToDemoPatient,
-        switchToDemoDoctor,
       }}
     >
       {children}
